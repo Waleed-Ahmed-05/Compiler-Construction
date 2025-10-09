@@ -16,6 +16,7 @@ int main()
     {
         cout << Line << endl;
     }
+    
+    Read_File.close();
 
 }
-Read_File.close();
