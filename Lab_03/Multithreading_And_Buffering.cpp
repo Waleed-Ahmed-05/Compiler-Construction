@@ -208,7 +208,7 @@ void Process_Data_In_Buffers(char BufferA[], char BufferB[], int Buffer_Size)
 */
 int main()
 {
-    const int Buffer_Size = 100;                  // Maximum buffer capacity
+    const int Buffer_Size = 10;                 // Maximum buffer capacity
     char BufferA[Buffer_Size] = {0}, BufferB[Buffer_Size] = {0};  // Initialize both buffers to zero
     
     cout << "-----Enter Source Code below to begin Multithreading & Buffering-----" << endl << "              Type \"###END###\" to finish giving input" << endl << endl;

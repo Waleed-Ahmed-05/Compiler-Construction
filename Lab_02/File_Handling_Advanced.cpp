@@ -16,10 +16,13 @@ bool Initialize_Report_File(string Report_File_Directory)
         return false;
     }
 
-    // Initializing Report.txt to an empty file if there is existing data in it.
+    // Initializing Report.csv to an empty file if there is existing data in it.
     fstream File;
 
-    File.open("Report.txt", ios::out);
+    File.open("Report.csv", ios::out);
+    
+    // Write CSV header
+    File << "File Name,Line Count,Word Count,Top Common Words,Average Word Length,Vowels:Consonants" << endl;
 
     File.close();
     
@@ -33,7 +36,7 @@ vector<string> Get_File_Names(vector<string> Files)
     char Buffer[128];
 
     // Fetching files names as output of the given command comes via simulatneous pipelining.
-    FILE* File_Fetcher = popen("dir /B", "r");
+    FILE* File_Fetcher = _popen("dir /B", "r");
 
     // Extracting data from buffer and inserting it into a string vector.
     while(fgets(Buffer, sizeof(Buffer), File_Fetcher) != nullptr)
@@ -50,7 +53,7 @@ vector<string> Get_File_Names(vector<string> Files)
     }
 
     // Closing pipeline as we are done with it.
-    pclose(File_Fetcher);
+    _pclose(File_Fetcher);
 
     // Returning vector with stored file names.
     return Files;
@@ -148,7 +151,7 @@ vector<int> Individual_Counter(string Data, vector<string> Words, vector<int> In
     
     while(iss >> Word)
     {
-        for(int j = 0; j < Individual_Word_Counter.size(); j++)
+        for(int j = 0; j < Words.size(); j++)  // Fixed: changed Individual_Word_Counter.size() to Words.size()
         {
             // Checking if the word is present in simplified data and incrementing by +1 if word is found.
             if(Words[j] == Word)
@@ -167,11 +170,11 @@ int Find_Top_N_Common_Word(int Greatest_Index, vector<int> Individual_Word_Count
     // Checking what is highest number of word and returning it's index.
     for(int j = 1; j < Individual_Word_Counter.size(); j++)
     {
-        if(Individual_Word_Counter[j - 1] > Individual_Word_Counter[j] && Individual_Word_Counter[j - 1] > Greatest_Index)
+        if(Individual_Word_Counter[j - 1] > Individual_Word_Counter[j] && Individual_Word_Counter[j - 1] > Individual_Word_Counter[Greatest_Index])
         {
             Greatest_Index = j - 1;
         }
-        else if(Individual_Word_Counter[j] > Individual_Word_Counter[j - 1] && Individual_Word_Counter[j] > Greatest_Index)
+        else if(Individual_Word_Counter[j] > Individual_Word_Counter[j - 1] && Individual_Word_Counter[j] > Individual_Word_Counter[Greatest_Index])
         {
             Greatest_Index = j;
         }
@@ -186,7 +189,7 @@ string Identify_All_Top_N_Common_Words(int Greatest_Index, vector<int> Individua
     // Identifying all the indexes based on same number of word counts as the greatest index returned by Find_Top_N_Common_Words. 
     for(int j = 0; j < Individual_Word_Counter.size(); j++)
     {
-        if(Greatest_Index == '0' - Individual_Word_Counter[j])
+        if(Individual_Word_Counter[j] == Individual_Word_Counter[Greatest_Index])
         {
             Top_N_Indexes += to_string(j) + ", ";
         }
@@ -204,11 +207,11 @@ string Get_Greatest_Indexed_Variables(string Top_N_Indexes, vector<string> Words
     // Storing data in Indexed_Words by extracting indexes from Top_N_Indexes.
     for(int i = 0; i < Top_N_Indexes.length(); i++)
     {
-        if(Top_N_Indexes[i] != ',')
+        if(Top_N_Indexes[i] != ',' && Top_N_Indexes[i] != ' ')
         {
             Individual_Indexes += Top_N_Indexes[i];
         }
-        else
+        else if(!Individual_Indexes.empty())
         {
             Indexed_Words += Words[stoi(Individual_Indexes)] + ", ";
             Index_Counter++;
@@ -217,7 +220,7 @@ string Get_Greatest_Indexed_Variables(string Top_N_Indexes, vector<string> Words
     }
 
     // Checking wether the length of indexes word isn't less, so that no exceptional or out of bound error occurs.
-    if(Indexed_Words.length() >= 3)
+    if(!Indexed_Words.empty() && Indexed_Words.length() >= 2)
     {
         Indexed_Words.erase(Indexed_Words.length() - 2);
     }
@@ -245,7 +248,10 @@ int Get_Average_Word_Length(string Data, int Word_Counter, int Average_World_Len
     }
 
     // Calculating average word length using the given formula.
-    Average_World_Length = Average_World_Length / Word_Counter;
+    if (Word_Counter > 0)  // Added: prevent division by zero
+    {
+        Average_World_Length = Average_World_Length / Word_Counter;
+    }
 
     // Returning the result processed.
     return Average_World_Length;
@@ -288,10 +294,10 @@ void Append_File_Data(string File_Name, int No_of_lines, int No_of_words, string
     
     fstream File;
 
-    File.open("Report.txt", ios::app);
+    File.open("Report.csv", ios::app);
     
-    // Appending data to file in .csv format.
-    File << File_Name << ", " << No_of_lines << ", " << No_of_words << ", " << Indexed_Words << ", " << Average_World_Length << ", " << Vowels << ":" << Consonants << endl;
+    // Appending data to file in proper CSV format
+    File << File_Name << "," << No_of_lines << "," << No_of_words << ",\"" << Indexed_Words << "\"," << Average_World_Length << ",\"" << Vowels << ":" << Consonants << "\"" << endl;
 
     File.close();
 }
@@ -337,9 +343,16 @@ int main()
             ifstream Read_File;
             int Line_Counter = 0, Word_Counter = 0, Greatest_Index = 0, Average_World_Length = 0, Vowels = 0, Consonants = 0;
             vector<string> Words;
+            vector<int> Individual_Word_Counter;
 
             Read_File.open(Files[i]);
             
+            if (!Read_File.is_open())  // Added: check if file opened successfully
+            {
+                cerr << "Error: Cannot open file: " << Files[i] << endl;
+                continue;
+            }
+
             // Appending File content in a single string for flexible access.
             while(getline(Read_File, Line))
             {
@@ -359,30 +372,33 @@ int main()
             Word_Counter = Result.second;
             
             // Initializing Individual_Word_Counter according to the number of words stored inside Words vector without repetition.
-            vector<int> Individual_Word_Counter(Words.size(), 0);
+            Individual_Word_Counter.resize(Words.size(), 0);
 
             // Getting the number of counts per word inside a vector for later use.
             Individual_Word_Counter = Individual_Counter(Data, Words, Individual_Word_Counter);
 
-            // Getting the index of greatest word count in Individual_Word_Counter for later use.
-            Greatest_Index = Find_Top_N_Common_Word(Greatest_Index, Individual_Word_Counter);
+            if (!Individual_Word_Counter.empty())  // Added: check if vector is not empty
+            {
+                // Getting the index of greatest word count in Individual_Word_Counter for later use.
+                Greatest_Index = Find_Top_N_Common_Word(Greatest_Index, Individual_Word_Counter);
 
-            // Getting all the indexes that have the same greatest word count for later use.
-            Top_N_Indexes = Identify_All_Top_N_Common_Words(Greatest_Index, Individual_Word_Counter, Top_N_Indexes);
-            
-            // Storing the words represented by indexes provided by Top_N_Indexes.
-            Top_N_Indexes = Get_Greatest_Indexed_Variables(Top_N_Indexes, Words);
+                // Getting all the indexes that have the same greatest word count for later use.
+                Top_N_Indexes = Identify_All_Top_N_Common_Words(Greatest_Index, Individual_Word_Counter, Top_N_Indexes);
+                
+                // Storing the words represented by indexes provided by Top_N_Indexes.
+                Top_N_Indexes = Get_Greatest_Indexed_Variables(Top_N_Indexes, Words);
+            }
             
             // Storing the average length among all words.
             Average_World_Length = Get_Average_Word_Length(Data, Word_Counter, Average_World_Length);
 
             // Getting the number of vowels and consonants present in our simplified data.
-            Individual_Word_Counter = Vowels_And_Consonants_Counter(Data);
+            vector<int> vowelConsonantCount = Vowels_And_Consonants_Counter(Data);
 
             // Declaring data for view.
             File_Name = Files[i];
-            Vowels = Individual_Word_Counter[0];
-            Consonants = Individual_Word_Counter[1];
+            Vowels = vowelConsonantCount[0];
+            Consonants = vowelConsonantCount[1];
 
             // Appending data in a report file in .csv format.
             Append_File_Data(File_Name, Line_Counter, Word_Counter, Top_N_Indexes, Average_World_Length, Vowels, Consonants, Report_File_Directory);
